@@ -1,0 +1,19 @@
+{
+  "run_id": "20261127T180940",
+  "status": "killed_before_start",
+  "budget": {
+    "emails_seen": 0,
+    "max_emails": 20,
+    "actions_taken": 0,
+    "max_actions": 30,
+    "drafts_written": 0,
+    "max_drafts": 10,
+    "elapsed_seconds": 0.0,
+    "max_run_seconds": 120
+  },
+  "emails_seen": 0,
+  "labels": {},
+  "archived": [],
+  "drafts": [],
+  "needs_human": {}
+}

@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SIFT — live monitor</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 900px; margin: 2rem auto; padding: 0 1rem; }
+  .kill { background: #b91c1c; color: #fff; border: 0; padding: .6rem 1.2rem; font-size: 1rem; cursor: pointer; }
+  .ok { color: #15803d; } .bad { color: #b91c1c; font-weight: bold; }
+  table { border-collapse: collapse; width: 100%; margin-top: 1rem; }
+  td, th { border: 1px solid #ddd; padding: .35rem .5rem; text-align: left; font-size: .9rem; }
+  pre { background: #f5f5f5; padding: .5rem; overflow-x: auto; font-size: .8rem; }
+</style>
+</head>
+<body>
+<h1>SIFT — live monitor</h1>
+<p>Kill switch: <span id="kill">…</span> <button class="kill" onclick="kill()">STOP EVERYTHING</button></p>
+<h2>Latest run</h2>
+<pre id="run">loading…</pre>
+<h2>Recent trace events</h2>
+<table><thead><tr><th>seq</th><th>event</th><th>detail</th></tr></thead><tbody id="events"></tbody></table>
+<script>
+async function refresh() {
+  const r = await fetch('/api/status');
+  const s = await r.json();
+  document.getElementById('kill').textContent = s.kill_armed ? 'ARMED — runs will stop' : 'not armed';
+  document.getElementById('kill').className = s.kill_armed ? 'bad' : 'ok';
+  document.getElementById('run').textContent = s.latest_run ? JSON.stringify(s.latest_run, null, 2) : 'no runs yet — try: python main.py run';
+  document.getElementById('events').innerHTML = s.recent_events.map(e =>
+    `<tr><td>${e.seq}</td><td>${e.event}</td><td>${JSON.stringify(e).slice(0, 200)}</td></tr>`).join('');
+}
+async function kill() {
+  await fetch('/api/kill', {method: 'POST'});
+  refresh();
+}
+refresh();
+setInterval(refresh, 2000);
+</script>
+</body>
+</html>
