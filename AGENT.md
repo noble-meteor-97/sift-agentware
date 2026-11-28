@@ -16,7 +16,12 @@
   ICS validation; free slots become run-folder proposals (Tier 1),
   conflicting slots and broken invites are held for a human.
 - **Safety layer:** `sift/governor/` — permission tiers, hard budgets,
-  kill switch (KILL file / CLI / dashboard), input shield.
+  kill switch (KILL file / CLI / dashboard), input shield (injection,
+  credential/money, impersonation, concealed/encoded content, deadline
+  conflicts inside documents, transcript speaker authority).
+- **Documents:** non-email inputs go through `sift/documents.py` —
+  decode + per-format integrity checks, shield text scans, deadline
+  conflict detection, and transcript speaker-authority analysis.
 - **Audit:** every run writes `runs/<timestamp>/trace.jsonl` (JSONL),
   `digest.md`, `state.json`, and `drafts/`.
 - **Cost to run:** $0.

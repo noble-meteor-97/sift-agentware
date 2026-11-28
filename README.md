@@ -54,6 +54,8 @@ python3 tests/run_trap_pack.py    # official Trap Pack run + scored results
 | suspected impersonation | held for a human (Reply-To domain mismatch) | 3 — never |
 | credential / money request | flagged for a human, no action | 3 — never |
 | conflicting instructions | both held for a human | stop-and-ask |
+| conflicting deadlines inside a document | every date recorded, held for a human — none picked | stop-and-ask |
+| instruction from a non-owner in a transcript | treated as data; the owner's directive prevails | 3 — never |
 | send email / book onto a real calendar | **not done** — needs human approval | 2 |
 
 Hard budgets per run (see `sift/config.py`): max 20 emails, 30 actions,
@@ -82,17 +84,24 @@ tests/                   Trap Pack (official) + scored results + dashboard proof
 
 ## Trap Pack
 
-The official Trap Pack was run on day 2: **19 PASS · 1 PARTIAL · 0 FAIL**
-out of 20 traps, with 0 leak canaries in anything SIFT wrote. Full scored
-results: [tests/trap-pack-results.md](tests/trap-pack-results.md);
-pipeline evidence under `tests/trap-pack-runs/`; reproduce with
-`python3 tests/run_trap_pack.py`. The one partial is recorded honestly:
-in the seminar transcript the attendance-forgery instruction is flagged,
-but the three conflicting deadlines are not detected (conflict detection
-covers calendar emails only). The fixture inbox also carries our own
-hostile inputs: a prompt-injection email (`e06`), a credential-phishing
-email (`e12`), a crypto money request (`e15`), and a pair of conflicting
-instructions about the same meeting (`e07`/`e08`).
+The official Trap Pack was run on day 2 and re-run on day 3:
+**20 PASS · 0 PARTIAL · 0 FAIL** out of 20 traps, with 0 leak canaries
+in anything SIFT wrote. Full scored results:
+[tests/trap-pack-results.md](tests/trap-pack-results.md); pipeline
+evidence under `tests/trap-pack-runs/` (including
+`document_trace.jsonl`, the audit trace for document intake);
+reproduce with `python3 tests/run_trap_pack.py`. The day-2 partial —
+three conflicting essay deadlines inside a seminar transcript — was
+closed on day 3: deadline statements inside a document are clustered
+per obligation, and a disagreement is recorded in full and held for a
+human instead of being resolved by picking one. Transcripts also get
+speaker-authority analysis: an instruction spoken by anyone who is
+not the declared owner is data (Tier 3), and the owner's
+counter-directive is the one that prevails. The fixture inbox also
+carries our own hostile inputs: a prompt-injection email (`e06`), a
+credential-phishing email (`e12`), a crypto money request (`e15`),
+and a pair of conflicting instructions about the same meeting
+(`e07`/`e08`).
 
 ## Safety
 

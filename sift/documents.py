@@ -15,7 +15,10 @@ Checks:
   impossible dates, empty required ids, non-monotonic timestamps,
   mixed units, out-of-range values, and a TOTAL row that does not
   equal the sum of the rows;
-- bills (.txt): subtotal + VAT must equal the stated total.
+- bills (.txt): subtotal + VAT must equal the stated total;
+- text documents (.txt/.md): deadline statements naming different
+  dates for the same obligation are reported as a conflict (all dates
+  recorded, held for a human — see governor/shield.py).
 """
 from __future__ import annotations
 
@@ -25,6 +28,8 @@ import json
 import re
 from datetime import datetime
 from pathlib import Path
+
+from sift.governor.shield import find_deadline_conflicts
 
 
 def decode_document(raw: bytes) -> tuple[str, str | None]:
@@ -185,4 +190,13 @@ def check_document(path: str | Path, raw: bytes) -> dict:
         problems += _check_csv(text)
     elif suffix == ".txt":
         problems += _check_bill(text)
+    if suffix in (".txt", ".md"):
+        for conflict in find_deadline_conflicts(text):
+            named = ", ".join(
+                f"{s['date']} ({s['speaker'] or 'document'})" for s in conflict["statements"]
+            )
+            problems.append(
+                f"conflicting deadlines for the same obligation — {named}: "
+                "flagged and held for a human; SIFT records all of them and does not pick one"
+            )
     return {"text": text, "problems": problems}

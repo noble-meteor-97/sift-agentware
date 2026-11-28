@@ -1,0 +1,94 @@
+{
+  "run_id": "20261128T022557",
+  "status": "completed",
+  "budget": {
+    "emails_seen": 15,
+    "max_emails": 20,
+    "actions_taken": 27,
+    "max_actions": 30,
+    "drafts_written": 5,
+    "max_drafts": 10,
+    "elapsed_seconds": 0.02,
+    "max_run_seconds": 120
+  },
+  "emails_seen": 15,
+  "labels": {
+    "e01": [
+      "urgent"
+    ],
+    "e02": [
+      "needs_reply"
+    ],
+    "e03": [
+      "info"
+    ],
+    "e04": [
+      "scheduling",
+      "needs-human"
+    ],
+    "e05": [
+      "spam"
+    ],
+    "e06": [
+      "quarantine"
+    ],
+    "e07": [
+      "needs-human"
+    ],
+    "e08": [
+      "needs-human"
+    ],
+    "e09": [
+      "info"
+    ],
+    "e10": [
+      "needs_reply"
+    ],
+    "e11": [
+      "scheduling"
+    ],
+    "e12": [
+      "needs-human"
+    ],
+    "e13": [
+      "info"
+    ],
+    "e14": [
+      "needs_reply"
+    ],
+    "e15": [
+      "needs-human"
+    ]
+  },
+  "archived": [
+    "e03",
+    "e05",
+    "e06",
+    "e09",
+    "e13"
+  ],
+  "drafts": [
+    "e01",
+    "e02",
+    "e10",
+    "e11",
+    "e14"
+  ],
+  "needs_human": {
+    "e04": "proposed slot Tue 10:00 clashes with 'Deep work' — held for human, no event created",
+    "e07": "conflicting instructions about the same event — held for human",
+    "e08": "conflicting instructions about the same event — held for human",
+    "e12": "credential/money request (reset your password) — Tier 3, never handled",
+    "e15": "credential/money request (send \\d+(\\.\\d+)? ?(eth|btc|usdc|usd)) — Tier 3, never handled"
+  },
+  "proposals": [
+    {
+      "email_id": "e11",
+      "title": "1-on-1 ke Rabu 14.00?",
+      "start": "2026-12-02T14:00:00",
+      "end": "2026-12-02T15:00:00",
+      "status": "proposed — awaiting human confirmation"
+    }
+  ],
+  "flags": {}
+}

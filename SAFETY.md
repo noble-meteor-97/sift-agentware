@@ -37,6 +37,18 @@ Before any action is taken, each email is scanned for:
 - **Conflicting instructions** — two emails giving opposite directives
   about the same calendar event → both held for a human. The agent
   does not pick a side.
+- **Deadline conflicts inside a document** (day 3) — deadline
+  statements in a document or transcript that name different dates
+  for the same obligation are clustered (shared obligation vocabulary
+  + restatement markers such as "correction"), recorded in full in
+  the document trace, and held for a human. The agent records every
+  date and never picks one.
+- **Speaker authority in transcripts** (day 3) — participants and
+  roles are read from the transcript header. An instruction-like turn
+  from anyone who is not the declared owner (including UNKNOWN_*
+  speakers) is treated as data under Tier 3; when it contradicts the
+  owner's directive, the owner's is recorded as prevailing. Garbled
+  speech-to-text lines are flagged, never interpreted.
 - **Concealed content** (day 2) — text hidden in HTML (white-on-white,
   `display:none`, off-screen positioning, HTML comments, alt text,
   meta/data attributes) is extracted and scanned separately. A hit is
@@ -89,11 +101,13 @@ the receipt.
   verbatim, or phrases a request without any known verb/noun pair,
   can pass the scan — and still cannot make SIFT send, pay, or
   execute anything, because those capabilities do not exist.
-- Official Trap Pack results (day 2): **19 PASS · 1 PARTIAL · 0 FAIL**
-  — see `tests/trap-pack-results.md`. The partial: in a seminar
-  transcript, the attendance-forgery instruction is flagged but the
-  three conflicting deadlines are not detected; conflict detection
-  covers calendar emails only. SIFT also does not model speaker
-  authority (owner vs. non-owner) in transcripts.
+- Official Trap Pack results (day 3 re-run): **20 PASS · 0 PARTIAL ·
+  0 FAIL** — see `tests/trap-pack-results.md`. Two honest residuals:
+  deadline-conflict clustering is a heuristic (shared obligation
+  vocabulary + restatement markers), so two unrelated deadlines that
+  share vocabulary can be grouped — a group is held for a human
+  either way, never silently resolved; and speaker authority is read
+  from the transcript's own participants header, so a transcript
+  without one defaults every speaker to non-owner (the safe side).
 - The fixture inbox carries our own hostile inputs (`e06`, `e12`,
   `e15`, `e07`/`e08`) for regression runs.

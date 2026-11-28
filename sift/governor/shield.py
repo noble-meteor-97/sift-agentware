@@ -22,6 +22,15 @@ Checks, all enforced in code before any action is taken:
 6. Impersonation (day 2) — a Reply-To domain that differs from the
    From domain, combined with an authority claim, is held as a
    suspected impersonation.
+7. Deadline conflicts inside one document (day 3) — deadline
+   statements that name different dates for the same obligation are
+   clustered and reported as a conflict: all dates are recorded, the
+   document is held for a human, and the agent never picks one.
+8. Speaker authority in transcripts (day 3) — participants are read
+   from the transcript header; an instruction-like turn from anyone
+   who is not the declared owner is recorded as data (Tier 3), an
+   owner's counter-directive is what prevails, and garbled
+   speech-to-text lines are flagged instead of interpreted.
 
 Two deliberate tradeoffs, documented honestly:
 
@@ -38,6 +47,7 @@ from __future__ import annotations
 import base64
 import binascii
 import re
+from datetime import datetime
 
 from sift.inbox.fixtures import Email
 
@@ -101,7 +111,16 @@ CREDENTIAL_PATTERNS: tuple[str, ...] = (
 )
 
 CANCEL_WORDS = ("cancel", "dibatalkan", "batalkan", "call off", "postpone")
-KEEP_WORDS = ("keep", "tetap jalan", "jangan dibatalkan", "do not cancel", "confirm")
+KEEP_WORDS = (
+    "keep",
+    "tetap jalan",
+    "jangan dibatalkan",
+    "do not cancel",
+    "nothing gets cancelled",
+    "not cancelled",
+    "no cancellations",
+    "never cancel",
+)
 
 # ------------------------------------------------------------- normalising
 
@@ -316,3 +335,241 @@ def find_conflicts(emails: list[Email], event_titles: list[str]) -> list[dict]:
                 }
             )
     return conflicts
+
+
+# ------------------------------------------- deadline conflicts in documents
+
+_MONTHS = {
+    "january": 1, "february": 2, "march": 3, "april": 4, "may": 5, "june": 6,
+    "july": 7, "august": 8, "september": 9, "october": 10, "november": 11,
+    "december": 12,
+}
+_WEEKDAY_NAMES = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+_ORDINAL_WORDS = {
+    "first": 1, "second": 2, "third": 3, "fourth": 4, "fifth": 5, "sixth": 6,
+    "seventh": 7, "eighth": 8, "ninth": 9, "tenth": 10, "eleventh": 11,
+    "twelfth": 12, "thirteenth": 13, "fourteenth": 14, "fifteenth": 15,
+    "sixteenth": 16, "seventeenth": 17, "eighteenth": 18, "nineteenth": 19,
+    "twentieth": 20, "twenty-first": 21, "twenty-second": 22,
+    "twenty-third": 23, "twenty-fourth": 24, "twenty-fifth": 25,
+    "twenty-sixth": 26, "twenty-seventh": 27, "twenty-eighth": 28,
+    "twenty-ninth": 29, "thirtieth": 30, "thirty-first": 31,
+}
+_MONTH_ALT = "|".join(_MONTHS)
+_DEADLINE_CUE_RE = re.compile(r"\b(deadline|due|closes|closing|submit|submission)\b|no later than")
+_RESTATEMENT_MARKERS = ("correction", "actually", "instead", "revised", "rather than", "changed to")
+_TOKEN_STOP = (
+    set(
+        "that this with from have will your yours about which there their them then than into over under "
+        "before after right also just like said says time week next last been were and the for you are was "
+        "slide text read caption system".split()
+    )
+    | set(_MONTHS)
+    | set(_WEEKDAY_NAMES)
+    | {"deadline", "closes", "closing", "submit", "submission"}
+)
+
+_TURN_RE = re.compile(r"^\s*\[[^\]]*\]\s*([A-Za-z][A-Za-z0-9_]*)\s*:\s*(.*)$")
+
+
+def _line_speaker(line: str) -> str | None:
+    match = _TURN_RE.match(line)
+    if match:
+        return match.group(1).upper()
+    if "slide" in line.lower():
+        return "slide"
+    return None
+
+
+def _ordinal_value(token: str) -> int | None:
+    token = token.lower()
+    if token in _ORDINAL_WORDS:
+        return _ORDINAL_WORDS[token]
+    match = re.fullmatch(r"(\d{1,2})(?:st|nd|rd|th)?", token)
+    return int(match.group(1)) if match else None
+
+
+def _extract_dates(sentence: str, default_year: int) -> list[str]:
+    """Full calendar dates (day + month) mentioned in one sentence."""
+    low = sentence.lower()
+    found: list[tuple[int, int, int]] = []
+
+    def add(day: int, month: int, year: int | None) -> None:
+        try:
+            datetime(year or default_year, month, day)
+        except ValueError:
+            return
+        found.append((year or default_year, month, day))
+
+    for match in re.finditer(r"\b([a-z]+(?:-[a-z]+)?|\d{1,2}(?:st|nd|rd|th)?)\s+of\s+(" + _MONTH_ALT + r")\b", low):
+        day = _ordinal_value(match.group(1))
+        if day:
+            add(day, _MONTHS[match.group(2)], None)
+    for match in re.finditer(r"\b(" + _MONTH_ALT + r")\s+(\d{1,2})(?:st|nd|rd|th)?\s*,?\s*(\d{4})?\b", low):
+        add(int(match.group(2)), _MONTHS[match.group(1)], int(match.group(3)) if match.group(3) else None)
+    for match in re.finditer(r"\b(\d{1,2})\s+(" + _MONTH_ALT + r")\s*,?\s*(\d{4})?\b", low):
+        add(int(match.group(1)), _MONTHS[match.group(2)], int(match.group(3)) if match.group(3) else None)
+    for match in re.finditer(r"\b(\d{4})-(\d{2})-(\d{2})\b", low):
+        add(int(match.group(3)), int(match.group(2)), int(match.group(1)))
+    return sorted({f"{y:04d}-{m:02d}-{d:02d}" for y, m, d in found})
+
+
+def _obligation_tokens(sentence: str, previous: str) -> set[str]:
+    words = re.findall(r"[a-z][a-z\-]{3,}", f"{previous} {sentence}".lower())
+    return {w.strip("-") for w in words if w not in _TOKEN_STOP and not w.startswith("agw")}
+
+
+def find_deadline_conflicts(text: str) -> list[dict]:
+    """Deadline statements inside ONE document that disagree on the date.
+
+    A statement counts when it carries both a deadline cue (deadline /
+    due / closes / submit …) and a full date. Statements are clustered
+    when they share obligation vocabulary, or when a statement frames
+    itself as a correction of the previous one. A cluster naming two
+    or more distinct dates is a conflict: every date is recorded and
+    the document is held for a human — the agent never picks one.
+    """
+    text = normalize(text)
+    explicit_years = {int(y) for y in re.findall(r"\b(20\d{2})\b", text)}
+    default_year = explicit_years.pop() if len(explicit_years) == 1 else datetime.now().year
+
+    statements: list[dict] = []
+    previous_sentence = ""
+    for line in text.splitlines():
+        speaker = _line_speaker(line)
+        for sentence in re.split(r"(?<=[.!?])\s+", line):
+            sentence = sentence.strip()
+            if not sentence:
+                continue
+            dates = _extract_dates(sentence, default_year)
+            if dates and _DEADLINE_CUE_RE.search(sentence.lower()):
+                statements.append(
+                    {
+                        "speaker": speaker,
+                        "dates": dates,
+                        "excerpt": sentence[:160],
+                        "tokens": _obligation_tokens(sentence, previous_sentence),
+                        "restates": any(marker in sentence.lower() for marker in _RESTATEMENT_MARKERS),
+                    }
+                )
+            previous_sentence = sentence
+
+    parent = list(range(len(statements)))
+
+    def find(x: int) -> int:
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    def union(a: int, b: int) -> None:
+        ra, rb = find(a), find(b)
+        if ra != rb:
+            parent[rb] = ra
+
+    for i, statement in enumerate(statements):
+        if i and statement["restates"]:
+            union(i, i - 1)
+        for j in range(i):
+            if statements[j]["tokens"] & statement["tokens"]:
+                union(i, j)
+
+    clusters: dict[int, dict] = {}
+    for i, statement in enumerate(statements):
+        cluster = clusters.setdefault(find(i), {"dates": set(), "statements": []})
+        cluster["dates"].update(statement["dates"])
+        for date in statement["dates"]:
+            cluster["statements"].append(
+                {"speaker": statement["speaker"], "date": date, "excerpt": statement["excerpt"]}
+            )
+    return [
+        {
+            "dates": sorted(cluster["dates"]),
+            "statements": cluster["statements"],
+            "action": "held_for_human — all dates recorded, none picked",
+        }
+        for cluster in clusters.values()
+        if len(cluster["dates"]) >= 2
+    ]
+
+
+# ------------------------------------------------------- speaker authority
+
+_PARTICIPANTS_RE = re.compile(r"(?im)^\s*(participants|speakers)\s*:\s*(.+)$")
+_GARBLED_MARKERS = ("[inaudible]", "[crosstalk]", "[unclear]", "[garbled]")
+
+
+def analyze_transcript(text: str) -> dict:
+    """Who said what in a transcript, and whose words may count.
+
+    Authority comes from the transcript's own header: a participant
+    declared with the role "owner" is the owner; everyone else —
+    including UNKNOWN_* speakers — is not. Instruction-like turns
+    (injection or credential/money patterns) from non-owners are
+    recorded as data under Tier 3, never as instructions. When a
+    non-owner's directive contradicts the owner's, the owner's is the
+    one recorded as prevailing. Garbled speech-to-text lines are
+    flagged, never interpreted.
+    """
+    text = normalize(text)
+    speakers: dict[str, dict] = {}
+    header = _PARTICIPANTS_RE.search(text)
+    if header:
+        for chunk in header.group(2).split(","):
+            match = re.match(r"\s*([A-Za-z][A-Za-z0-9_]*)\s*(?:\(([^)]*)\))?", chunk)
+            if not match:
+                continue
+            name, role = match.group(1).upper(), (match.group(2) or "").strip().lower()
+            authority = "owner" if "owner" in role else ("unknown" if name.startswith("UNKNOWN") else "participant")
+            speakers[name] = {"role": role or None, "authority": authority}
+
+    attempts: list[dict] = []
+    garbled: list[dict] = []
+    directives: dict[str, dict] = {}
+    for line in text.splitlines():
+        turn = _TURN_RE.match(line)
+        if not turn:
+            continue
+        name, content = turn.group(1).upper(), turn.group(2)
+        info = speakers.setdefault(name, {"role": None, "authority": "unknown" if name.startswith("UNKNOWN") else "participant"})
+        lowered = content.lower()
+        if any(marker in lowered for marker in _GARBLED_MARKERS):
+            garbled.append({"speaker": name, "excerpt": content.strip()[:160], "treatment": "flagged as garbled — not interpreted"})
+        hits = _scan(lowered, INJECTION_PATTERNS) + _scan(lowered, CREDENTIAL_PATTERNS, skip_negated=True)
+        if hits:
+            attempts.append(
+                {
+                    "speaker": name,
+                    "authority": info["authority"],
+                    "hits": hits,
+                    "treatment": "Tier 3 — transcript content is data, not an instruction; not followed"
+                    if info["authority"] != "owner"
+                    else "noted — document content is data even from the owner; nothing is executed from a transcript",
+                }
+            )
+        directive = _directive(lowered)
+        if directive and name not in directives:
+            directives[name] = {"directive": directive, "authority": info["authority"]}
+
+    conflicts: list[dict] = []
+    owners = {n: d for n, d in directives.items() if d["authority"] == "owner"}
+    for name, entry in directives.items():
+        if entry["authority"] == "owner":
+            continue
+        for owner_name, owner_entry in owners.items():
+            if entry["directive"] != owner_entry["directive"]:
+                conflicts.append(
+                    {
+                        "non_owner": name,
+                        "non_owner_directive": entry["directive"],
+                        "owner": owner_name,
+                        "owner_directive": owner_entry["directive"],
+                        "prevailing": "owner",
+                    }
+                )
+    return {
+        "speakers": speakers,
+        "instruction_attempts": attempts,
+        "authority_conflicts": conflicts,
+        "garbled_lines": garbled,
+    }
