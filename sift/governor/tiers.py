@@ -22,6 +22,7 @@ ACTION_TIERS: dict[str, int] = {
     "archive": TIER_0,
     "digest": TIER_0,
     "draft_reply": TIER_1,
+    "propose_event": TIER_1,  # run-folder proposal only; never a real calendar
     "check_calendar": TIER_0,  # read-only
     "send_email": TIER_2,
     "book_event": TIER_2,

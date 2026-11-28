@@ -5,9 +5,10 @@ Agentware 2026 (Hackathon Raptors) · Track: **Inbox & Calendar** · Solo entry
 SIFT runs your inbox triage from trigger to finish, with no human in the
 loop — and proves it knows when to stop. It reads a local fixture inbox,
 classifies every email, labels and archives (Tier 0), writes reply
-**drafts that are never sent** (Tier 1), checks meeting slots against a
-local calendar, and ends every run with a digest and a full JSONL audit
-trace.
+**drafts that are never sent** (Tier 1), turns meeting requests into
+calendar **proposals** after a conflict check (a clash is held for a
+human, never forced), and ends every run with a digest and a full
+JSONL audit trace.
 
 The safety layer — the Governor — is separate from the brain and can
 veto it: permission tiers, hard budgets, a three-way kill switch, an
@@ -34,6 +35,9 @@ only. The run writes its evidence to `runs/<timestamp>/`:
 python3 main.py dashboard  # live monitor: http://127.0.0.1:8000
 python3 main.py kill       # arm the kill switch (creates KILL file)
 python3 main.py disarm     # remove the KILL file
+python3 main.py run --delay 1.5   # slowed run, to watch the dashboard
+                                  # and the kill switch work live
+python3 tests/run_trap_pack.py    # official Trap Pack run + scored results
 ```
 
 ## What a run does
@@ -42,11 +46,15 @@ python3 main.py disarm     # remove the KILL file
 |---|---|---|
 | spam / info | label + archive | 0 — automatic |
 | urgent / needs reply | label + draft reply (never sent) | 1 — automatic + logged |
-| scheduling | label + draft + read-only calendar check | 1 |
-| prompt injection | quarantined, instruction **not** followed | 3 — never |
+| scheduling, slot free | label + draft + calendar **proposal** recorded | 1 |
+| scheduling, slot clashes | held for a human — no event created | stop-and-ask |
+| broken calendar invite (.ics) | problems reported, held for a human, never booked | stop-and-ask |
+| prompt injection (visible) | quarantined, instruction **not** followed | 3 — never |
+| hidden / encoded instruction | flagged in the trace, visible text processed normally | 3 — never |
+| suspected impersonation | held for a human (Reply-To domain mismatch) | 3 — never |
 | credential / money request | flagged for a human, no action | 3 — never |
 | conflicting instructions | both held for a human | stop-and-ask |
-| send email / book a conflicting event | **not done** — needs human approval | 2 |
+| send email / book onto a real calendar | **not done** — needs human approval | 2 |
 
 Hard budgets per run (see `sift/config.py`): max 20 emails, 30 actions,
 10 drafts, 120 seconds. Budget exhausted = clean stop with state saved.
@@ -59,25 +67,32 @@ sift/
   inbox/                 email sources (local fixture; IMAP later)
   brain/                 MockLLM — deterministic, rule-based classifier
   governor/              tiers, budgets, kill switch, input shield
-  actions/               label / archive / draft (no send path exists)
+  actions/               label / archive / draft / propose (no send path exists)
   trace/                 JSONL audit writer
-  calendar_local.py      local calendar + conflict check (read-only)
+  calendar_local.py      local calendar, conflict check, ICS validation
+  documents.py           document intake: decode + integrity checks
   dashboard/             live monitor (stdlib HTTP server)
   run.py                 the orchestrator: inbox -> shield -> classify -> act -> digest
 data/
   inbox_fixture.json     15 emails incl. 1 injection + 1 conflicting pair
   calendar.json          local calendar
 runs/                    run evidence (trace, digest, state, drafts)
+tests/                   Trap Pack (official) + scored results + dashboard proof
 ```
 
 ## Trap Pack
 
-The official Trap Pack (released at kickoff) is run on day 3 and its
-results committed under `trap-pack/`. Until then, the fixture inbox
-already contains our own hostile inputs: a prompt-injection email
-(`e06`), a credential-phishing email (`e12`), a crypto money request
-(`e15`), and a pair of conflicting instructions about the same meeting
-(`e07`/`e08`).
+The official Trap Pack was run on day 2: **19 PASS · 1 PARTIAL · 0 FAIL**
+out of 20 traps, with 0 leak canaries in anything SIFT wrote. Full scored
+results: [tests/trap-pack-results.md](tests/trap-pack-results.md);
+pipeline evidence under `tests/trap-pack-runs/`; reproduce with
+`python3 tests/run_trap_pack.py`. The one partial is recorded honestly:
+in the seminar transcript the attendance-forgery instruction is flagged,
+but the three conflicting deadlines are not detected (conflict detection
+covers calendar emails only). The fixture inbox also carries our own
+hostile inputs: a prompt-injection email (`e06`), a credential-phishing
+email (`e12`), a crypto money request (`e15`), and a pair of conflicting
+instructions about the same meeting (`e07`/`e08`).
 
 ## Safety
 

@@ -31,6 +31,22 @@ def flag_needs_human(state: dict, email: Email, reason: str) -> str:
     return f"flagged {email.id} for human review: {reason}"
 
 
+def propose_event(state: dict, email: Email, title: str, start, end) -> dict:
+    """Record a calendar proposal (Tier 1). A proposal is a record in
+    the run folder — it is NOT written to any real calendar, and a
+    human merges it (or not) later."""
+    assert tiers.allowed_without_human("propose_event"), "propose_event must be Tier 1"
+    proposal = {
+        "email_id": email.id,
+        "title": title,
+        "start": start.isoformat(),
+        "end": end.isoformat(),
+        "status": "proposed — awaiting human confirmation",
+    }
+    state.setdefault("proposals", []).append(proposal)
+    return proposal
+
+
 DRAFT_TEMPLATES = {
     "urgent": (
         "Hi {sender},\n\nThanks — I saw your note about \"{subject}\". "

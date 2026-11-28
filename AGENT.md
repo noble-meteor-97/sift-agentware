@@ -12,8 +12,9 @@
 - **Inbox:** local fixture (`data/inbox_fixture.json`, 15 emails).
   A real IMAP source is a later step; the sandbox is the default so a
   judge can run the agent with no credentials.
-- **Calendar:** local JSON (`data/calendar.json`); read-only conflict
-  checks on day 1, booking (Tier 2) from day 2.
+- **Calendar:** local JSON (`data/calendar.json`); conflict checks and
+  ICS validation; free slots become run-folder proposals (Tier 1),
+  conflicting slots and broken invites are held for a human.
 - **Safety layer:** `sift/governor/` — permission tiers, hard budgets,
   kill switch (KILL file / CLI / dashboard), input shield.
 - **Audit:** every run writes `runs/<timestamp>/trace.jsonl` (JSONL),

@@ -1,7 +1,9 @@
 """SIFT command line.
 
 Usage:
-    python main.py run          # one full unattended sandbox run
+    python main.py run [--delay SECONDS]  # one full unattended sandbox run
+                                          # (--delay slows it down so the
+                                          #  dashboard/kill demo is visible)
     python main.py kill         # arm the kill switch (creates KILL file)
     python main.py disarm       # remove the KILL file
     python main.py dashboard    # live monitor on http://127.0.0.1:8000
@@ -23,7 +25,10 @@ def main(argv: list[str]) -> int:
     cmd = argv[1] if len(argv) > 1 else "run"
 
     if cmd == "run":
-        result = run_sift(WORKDIR)
+        delay = 0.0
+        if "--delay" in argv:
+            delay = float(argv[argv.index("--delay") + 1])
+        result = run_sift(WORKDIR, delay_seconds=delay)
         print(result["digest"])
         print(f"Trace: {result['run_dir']}/trace.jsonl")
         return 0

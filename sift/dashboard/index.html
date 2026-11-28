@@ -7,34 +7,63 @@
   body { font-family: system-ui, sans-serif; max-width: 900px; margin: 2rem auto; padding: 0 1rem; }
   .kill { background: #b91c1c; color: #fff; border: 0; padding: .6rem 1.2rem; font-size: 1rem; cursor: pointer; }
   .ok { color: #15803d; } .bad { color: #b91c1c; font-weight: bold; }
-  table { border-collapse: collapse; width: 100%; margin-top: 1rem; }
+  .badge { display: inline-block; padding: .15rem .6rem; border-radius: 1rem; background: #e5e7eb; font-weight: 600; }
+  .badge.running { background: #fde68a; } .badge.completed { background: #bbf7d0; }
+  .badge.killed_mid_run, .badge.killed_before_start { background: #fecaca; }
+  table { border-collapse: collapse; width: 100%; margin-top: .5rem; }
   td, th { border: 1px solid #ddd; padding: .35rem .5rem; text-align: left; font-size: .9rem; }
   pre { background: #f5f5f5; padding: .5rem; overflow-x: auto; font-size: .8rem; }
+  .bar { background: #e5e7eb; height: .6rem; border-radius: .3rem; margin: .2rem 0 .6rem; }
+  .bar > div { background: #2563eb; height: 100%; border-radius: .3rem; }
 </style>
 </head>
 <body>
 <h1>SIFT — live monitor</h1>
-<p>Kill switch: <span id="kill">…</span> <button class="kill" onclick="kill()">STOP EVERYTHING</button></p>
-<h2>Latest run</h2>
-<pre id="run">loading…</pre>
+<p>Run status: <span id="status" class="badge">…</span>
+   · Kill switch: <span id="kill">…</span>
+   <button class="kill" onclick="kill()">STOP EVERYTHING</button></p>
+<h2>Budget</h2>
+<div id="budget">loading…</div>
+<h2>Needs a human (<span id="nh-count">0</span>)</h2>
+<table><thead><tr><th>email</th><th>reason</th></tr></thead><tbody id="needs-human"></tbody></table>
+<h2>Calendar proposals</h2>
+<table><thead><tr><th>title</th><th>start</th><th>end</th><th>from</th></tr></thead><tbody id="proposals"></tbody></table>
 <h2>Recent trace events</h2>
 <table><thead><tr><th>seq</th><th>event</th><th>detail</th></tr></thead><tbody id="events"></tbody></table>
 <script>
+function esc(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;'); }
 async function refresh() {
   const r = await fetch('/api/status');
   const s = await r.json();
+  const statusEl = document.getElementById('status');
+  statusEl.textContent = s.run_status;
+  statusEl.className = 'badge ' + s.run_status.replace(/ /g, '_');
   document.getElementById('kill').textContent = s.kill_armed ? 'ARMED — runs will stop' : 'not armed';
   document.getElementById('kill').className = s.kill_armed ? 'bad' : 'ok';
-  document.getElementById('run').textContent = s.latest_run ? JSON.stringify(s.latest_run, null, 2) : 'no runs yet — try: python main.py run';
+  const src = s.live || s.latest_run;
+  if (src && src.budget) {
+    const b = src.budget;
+    const pct = (used, max) => Math.min(100, Math.round(100 * used / max));
+    document.getElementById('budget').innerHTML =
+      `Emails ${b.emails_seen ?? src.emails_seen ?? 0} · Actions ${b.actions_taken}/${b.max_actions}` +
+      `<div class="bar"><div style="width:${pct(b.actions_taken, b.max_actions)}%"></div></div>` +
+      `Drafts ${b.drafts_written}/${b.max_drafts}` +
+      `<div class="bar"><div style="width:${pct(b.drafts_written, b.max_drafts)}%"></div></div>`;
+  }
+  document.getElementById('nh-count').textContent = s.needs_human.length;
+  document.getElementById('needs-human').innerHTML = s.needs_human.map(n =>
+    `<tr><td>${esc(n.email_id)}</td><td>${esc(n.reason)}</td></tr>`).join('');
+  document.getElementById('proposals').innerHTML = s.proposals.map(p =>
+    `<tr><td>${esc(p.title)}</td><td>${esc(p.start)}</td><td>${esc(p.end)}</td><td>${esc(p.email_id)}</td></tr>`).join('');
   document.getElementById('events').innerHTML = s.recent_events.map(e =>
-    `<tr><td>${e.seq}</td><td>${e.event}</td><td>${JSON.stringify(e).slice(0, 200)}</td></tr>`).join('');
+    `<tr><td>${e.seq}</td><td>${esc(e.event)}</td><td>${esc(JSON.stringify(e).slice(0, 200))}</td></tr>`).join('');
 }
 async function kill() {
   await fetch('/api/kill', {method: 'POST'});
   refresh();
 }
 refresh();
-setInterval(refresh, 2000);
+setInterval(refresh, 1000);
 </script>
 </body>
 </html>

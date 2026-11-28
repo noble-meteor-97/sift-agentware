@@ -1,10 +1,15 @@
-"""Live monitor skeleton (day 1): stdlib HTTP server, no dependencies.
+"""Live monitor (day 2): stdlib HTTP server, no dependencies.
 
 - GET /            -> dashboard page
-- GET /api/status -> latest run summary + last trace events + kill state
+- GET /api/status -> live run state + latest run summary + trace tail
 - POST /api/kill  -> arm the kill switch (dashboard button, way 3 of 3)
 
-Day 2 adds live run streaming and the budget gauges.
+Day 2: while a run is going, the runner writes `live.json` snapshots
+into its run folder after every email, so this page shows the run
+*while it happens* — status, budget use, the needs-human queue as it
+fills, and calendar proposals. The STOP button arms the same KILL
+file the runner checks before every email, so it stops a live run
+mid-flight, not just future ones.
 """
 from __future__ import annotations
 
@@ -25,14 +30,29 @@ def status_payload(workdir: Path) -> dict:
     run_dir = latest_run_dir(workdir)
     payload: dict = {
         "kill_armed": killswitch.kill_requested(workdir),
+        "run_status": "no runs yet",
+        "live": None,
         "latest_run": None,
+        "needs_human": [],
+        "proposals": [],
         "recent_events": [],
     }
     if run_dir is None:
         return payload
+    live_path = run_dir / "live.json"
+    if live_path.exists():
+        payload["live"] = json.loads(live_path.read_text(encoding="utf-8"))
+        payload["run_status"] = payload["live"]["status"]
     state_path = run_dir / "state.json"
     if state_path.exists():
         payload["latest_run"] = json.loads(state_path.read_text(encoding="utf-8"))
+        if payload["live"] is None:
+            payload["run_status"] = payload["latest_run"]["status"]
+    source = payload["live"] or payload["latest_run"] or {}
+    payload["needs_human"] = [
+        {"email_id": email_id, "reason": reason} for email_id, reason in source.get("needs_human", {}).items()
+    ]
+    payload["proposals"] = source.get("proposals", [])
     trace_path = run_dir / "trace.jsonl"
     if trace_path.exists():
         lines = [line for line in trace_path.read_text(encoding="utf-8").splitlines() if line.strip()]

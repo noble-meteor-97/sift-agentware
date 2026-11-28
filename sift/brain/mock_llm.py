@@ -45,6 +45,7 @@ URGENT_SIGNALS = (
 
 NEEDS_REPLY_SIGNALS = (
     "could you",
+    "could we",
     "please review",
     "please send",
     "question about",

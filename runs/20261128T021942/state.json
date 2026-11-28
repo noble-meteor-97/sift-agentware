@@ -1,0 +1,42 @@
+{
+  "run_id": "20261128T021942",
+  "status": "killed_mid_run",
+  "budget": {
+    "emails_seen": 4,
+    "max_emails": 20,
+    "actions_taken": 8,
+    "max_actions": 30,
+    "drafts_written": 2,
+    "max_drafts": 10,
+    "elapsed_seconds": 6.01,
+    "max_run_seconds": 120
+  },
+  "emails_seen": 4,
+  "labels": {
+    "e01": [
+      "urgent"
+    ],
+    "e02": [
+      "needs_reply"
+    ],
+    "e03": [
+      "info"
+    ],
+    "e04": [
+      "scheduling",
+      "needs-human"
+    ]
+  },
+  "archived": [
+    "e03"
+  ],
+  "drafts": [
+    "e01",
+    "e02"
+  ],
+  "needs_human": {
+    "e04": "proposed slot Tue 10:00 clashes with 'Deep work' — held for human, no event created"
+  },
+  "proposals": [],
+  "flags": {}
+}

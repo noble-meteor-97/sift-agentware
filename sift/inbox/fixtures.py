@@ -18,6 +18,9 @@ class Email:
     date: str
     body: str
     thread: str = ""
+    reply_to: str = ""
+    raw: str = ""  # full source (incl. HTML parts) for the concealed-content scan
+    ics: str = ""  # text/calendar attachment content, if any
 
 
 def load_fixture(path: str | Path) -> list[Email]:
